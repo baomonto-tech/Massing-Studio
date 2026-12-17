@@ -7,6 +7,8 @@ import {
   ChevronDown,
   Columns3,
   Download,
+  FileUp,
+  FolderKanban,
   Globe,
   ImagePlus,
   MapPin,
@@ -19,11 +21,13 @@ import {
 } from 'lucide-react';
 import { useStudioStore } from '../store/useStudioStore';
 import { computeScenarioKPIs } from '../engine/kpi';
+import { loadReferenceFileAsOverlay } from '../engine/modelImporter';
 
 export const TopBar: React.FC = () => {
   const site = useStudioStore((s) => s.site);
   const scenarios = useStudioStore((s) => s.scenarios);
   const activeScenarioId = useStudioStore((s) => s.activeScenarioId);
+  const savedProjects = useStudioStore((s) => s.savedProjects);
   const unitSystem = useStudioStore((s) => s.unitSystem);
   const undoStack = useStudioStore((s) => s.undoStack);
   const redoStack = useStudioStore((s) => s.redoStack);
@@ -72,27 +76,26 @@ export const TopBar: React.FC = () => {
     [scenarios, site]
   );
 
-  const handleUploadReference = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleUploadReference = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = String(reader.result || '');
-      if (!dataUrl) return;
+    try {
+      const loaded = await loadReferenceFileAsOverlay(file);
+      if (!loaded.dataUrl) return;
       addReferenceOverlay({
         id: `ov-${Math.random().toString(36).slice(2, 8)}`,
         name: file.name.replace(/\.[^.]+$/, ''),
-        dataUrl,
+        dataUrl: loaded.dataUrl,
         center: [0, 0],
-        widthM: 180,
-        heightM: 140,
+        widthM: loaded.widthM,
+        heightM: loaded.heightM,
         rotationDeg: 0,
         opacity: 0.72,
         visible: true,
       });
-    };
-    reader.readAsDataURL(file);
-    e.target.value = '';
+    } finally {
+      e.target.value = '';
+    }
   };
 
   const startRename = (id: string, currentName: string) => {
@@ -117,9 +120,21 @@ export const TopBar: React.FC = () => {
           </div>
           <div className="leading-tight">
             <div className="text-sm font-bold tracking-tight text-slate-900">Massing Studio</div>
-            <div className="text-[10px] font-medium text-slate-500">MLP Feasibility & 3D Volume</div>
+            <div className="text-[10px] font-medium text-slate-500">MLP Feasibility &amp; 3D Volume</div>
           </div>
         </div>
+
+        <button
+          onClick={() => setActiveModal('projects')}
+          className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+          title="Workspace Projects Vault (Switch, Duplicate, New Project)"
+        >
+          <FolderKanban className="h-3.5 w-3.5 text-emerald-600" />
+          <span className="hidden xl:inline">Projects</span>
+          <span className="rounded bg-slate-100 px-1 font-mono-num text-[10px] text-slate-600">
+            {savedProjects.length}
+          </span>
+        </button>
 
         <button
           onClick={() => setAgentOpen(!agentOpen)}
@@ -183,16 +198,24 @@ export const TopBar: React.FC = () => {
         <input
           ref={uploadRefInput}
           type="file"
-          accept="image/png,image/jpeg,image/webp"
+          accept="image/png,image/jpeg,image/webp,application/pdf,.pdf"
           onChange={handleUploadReference}
           className="hidden"
         />
         <button
           onClick={() => uploadRefInput.current?.click()}
           className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
-          title="Upload reference site plan overlay (PNG / JPEG)"
+          title="Upload reference site plan overlay (PNG / JPEG / PDF)"
         >
           <ImagePlus className="h-3.5 w-3.5 text-emerald-600" />
+        </button>
+        <button
+          onClick={() => setActiveModal('import-model')}
+          className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
+          title="Import 3D Massing (.3dm / .obj / .ifc / .dxf)"
+        >
+          <FileUp className="h-3.5 w-3.5 text-indigo-600" />
+          <span className="hidden xl:inline">Import 3D</span>
         </button>
 
         <button

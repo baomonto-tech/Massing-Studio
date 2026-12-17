@@ -10,6 +10,8 @@ import { CompareModal } from './components/CompareModal';
 import { ExportModal } from './components/ExportModal';
 import { SettingsModal } from './components/SettingsModal';
 import { ShareModal } from './components/ShareModal';
+import { ProjectsModal } from './components/ProjectsModal';
+import { ImportModelModal } from './components/ImportModelModal';
 import { useStudioStore } from './store/useStudioStore';
 import type { Scenario, SiteDefinition } from './types/studio';
 
@@ -138,6 +140,8 @@ export const App: React.FC = () => {
       <ExportModal />
       <SettingsModal />
       <ShareModal />
+      <ProjectsModal />
+      <ImportModelModal />
 
       {/* Keyboard Shortcuts Modal (4 Hektar Categories) */}
       {activeModal === 'shortcuts' && (

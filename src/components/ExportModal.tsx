@@ -7,13 +7,18 @@ import {
   FileJson,
   FileSpreadsheet,
   FileText,
+  Film,
   Layers,
   PenTool,
+  Presentation,
   X,
 } from 'lucide-react';
 import { useStudioStore } from '../store/useStudioStore';
 import { computeScenarioKPIs } from '../engine/kpi';
 import {
+  exportA3CompetitionBoardPdf,
+  exportArchitectural2DPlanDXF,
+  exportCompetitionPptx,
   exportFeasibilityReport,
   exportOnePagePdfReport,
   exportProjectJSON,
@@ -37,6 +42,7 @@ export const ExportModal: React.FC = () => {
   const setActiveModal = useStudioStore((s) => s.setActiveModal);
   const triggerCamera = useStudioStore((s) => s.triggerCamera);
   const triggerRenderPack = useStudioStore((s) => s.triggerRenderPack);
+  const triggerTurntableRecord = useStudioStore((s) => s.triggerTurntableRecord);
   const showToast = useStudioStore((s) => s.showToast);
 
   const [includeContext, setIncludeContext] = useState(true);
@@ -50,9 +56,21 @@ export const ExportModal: React.FC = () => {
         scenario.buildings,
         scenario.requirements,
         scenario.unitMix,
-        scenario.financialAssumptions
+        scenario.financialAssumptions,
+        scenario.surfaces ?? [],
+        scenario.terrainPads ?? [],
+        scenario.treeLines ?? []
       ),
-    [site, scenario.buildings, scenario.requirements, scenario.unitMix, scenario.financialAssumptions]
+    [
+      site,
+      scenario.buildings,
+      scenario.requirements,
+      scenario.unitMix,
+      scenario.financialAssumptions,
+      scenario.surfaces,
+      scenario.terrainPads,
+      scenario.treeLines,
+    ]
   );
 
   if (activeModal !== 'export') return null;
@@ -115,10 +133,22 @@ export const ExportModal: React.FC = () => {
               <ExportCard
                 icon={<PenTool className="h-4 w-4 text-cyan-600" />}
                 title="AutoCAD DXF 2D/3D (.dxf)"
-                badge="NEW"
+                badge="MASSING"
                 desc="Layered R2000 CAD: Site, Setback, Podium/Tower, Voids, 3DFACE massing & annotations."
                 busy={busyId === 'dxf'}
                 onClick={() => run('dxf', 'AutoCAD .dxf', () => exportToDXF(site, scenario, kpis))}
+              />
+              <ExportCard
+                icon={<PenTool className="h-4 w-4 text-teal-600" />}
+                title="2D Floorplan & Parking (.dxf)"
+                badge="FLOORPLAN"
+                desc="Layered A-CORE, A-CORRIDOR, A-UNIT, A-BALCONY & A-PARK-BAY polylines in meters."
+                busy={busyId === 'dxf2d'}
+                onClick={() =>
+                  run('dxf2d', '2D Floorplan .dxf', () =>
+                    exportArchitectural2DPlanDXF(site, scenario, kpis)
+                  )
+                }
               />
               <ExportCard
                 icon={<Layers className="h-4 w-4 text-indigo-600" />}
@@ -174,6 +204,30 @@ export const ExportModal: React.FC = () => {
               MLP Feasibility Dossier, Schedules & Renders
             </div>
             <div className="grid grid-cols-2 gap-2.5">
+              <ExportCard
+                icon={<Presentation className="h-4 w-4 text-orange-600" />}
+                title="Competition Slide Deck (.pptx)"
+                badge="6 SLIDES"
+                desc="Editable OpenXML 16:9 PowerPoint: Statutory, Comparison Matrix, Phasing/QS, Brief & Carbon."
+                busy={busyId === 'pptx'}
+                onClick={() =>
+                  run('pptx', 'Competition Deck .pptx', () =>
+                    exportCompetitionPptx(site, scenarios, activeScenarioId, lastRenderDataUrl)
+                  )
+                }
+              />
+              <ExportCard
+                icon={<FileText className="h-4 w-4 text-indigo-700" />}
+                title="A3 Competition Board (.pdf)"
+                badge="2-PG A3"
+                desc="Vector Master Layout Plan with cores, Unfolded Elevation, Render & Full Schedules."
+                busy={busyId === 'a3pdf'}
+                onClick={() =>
+                  run('a3pdf', 'A3 Competition Board .pdf', () =>
+                    exportA3CompetitionBoardPdf(site, scenario, kpis, lastRenderDataUrl)
+                  )
+                }
+              />
               <ExportCard
                 icon={<FileSpreadsheet className="h-4 w-4 text-emerald-700" />}
                 title="Excel Workbook (.xlsx)"
@@ -242,6 +296,17 @@ export const ExportModal: React.FC = () => {
                 busy={false}
                 onClick={() => {
                   triggerRenderPack('4-corner-pack');
+                  setActiveModal(null);
+                }}
+              />
+              <ExportCard
+                icon={<Film className="h-4 w-4 text-fuchsia-600" />}
+                title="360° Turntable Video (.webm)"
+                badge="6 SEC VIDEO"
+                desc="Records a smooth 360-degree architectural orbit directly from the 3D viewport."
+                busy={false}
+                onClick={() => {
+                  triggerTurntableRecord(6);
                   setActiveModal(null);
                 }}
               />

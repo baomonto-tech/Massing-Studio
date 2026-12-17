@@ -14,6 +14,8 @@ import {
   scalePolygon,
 } from './geo';
 import { computeBuildingTotalHeight } from './kpi';
+import { solveBuildingFloorplan } from './floorplanSolver';
+import { solveParkingLayout } from './parkingSolver';
 
 export interface ParsedDxfPolygon {
   layer: string;
@@ -654,6 +656,252 @@ export function exportToDXF(
   const a = document.createElement('a');
   a.href = url;
   a.download = `${slug(site.name)}-${slug(scenario.name)}.dxf`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+const ARCH_2D_LAYERS: readonly DxfLayerDef[] = [
+  { name: '0', color: 7, lineType: 'CONTINUOUS' },
+  { name: 'A-SITE-BNDY', color: 3, lineType: 'CONTINUOUS' },
+  { name: 'A-SITE-SETBACK', color: 4, lineType: 'DASHED' },
+  { name: 'A-ROAD', color: 8, lineType: 'CONTINUOUS' },
+  { name: 'A-LANDSCAPE', color: 92, lineType: 'CONTINUOUS' },
+  { name: 'A-PARK-OUTLINE', color: 9, lineType: 'CONTINUOUS' },
+  { name: 'A-PARK-BAY', color: 140, lineType: 'CONTINUOUS' },
+  { name: 'A-BLDG-OUTLINE', color: 7, lineType: 'CONTINUOUS' },
+  { name: 'A-BLDG-VOID', color: 6, lineType: 'DASHED' },
+  { name: 'A-CORE', color: 1, lineType: 'CONTINUOUS' },
+  { name: 'A-CORRIDOR', color: 40, lineType: 'CONTINUOUS' },
+  { name: 'A-UNIT', color: 5, lineType: 'CONTINUOUS' },
+  { name: 'A-BALCONY', color: 4, lineType: 'DASHED' },
+  { name: 'A-ANNO-TEXT', color: 2, lineType: 'CONTINUOUS' },
+];
+
+/**
+ * Generate a detailed 2D Architectural Master Layout Plan DXF (R2000 / AC1015, meters):
+ * emits site boundary, setback envelope, roads, parks, angled parking stall polygons,
+ * building outlines/voids, circulation cores, corridors, balconies, and individual unit cells.
+ */
+export function buildArchitectural2DPlanDxfString(
+  site: SiteDefinition,
+  scenario: Scenario,
+  kpis: ScenarioKPIs
+): string {
+  const out: string[] = [];
+  let handleCounter = 0x500;
+  const nextHandle = () => (handleCounter++).toString(16).toUpperCase();
+  const push = (code: number, value: string | number) => {
+    out.push(String(code), String(value));
+  };
+
+  const allPts: Point2D[] = [...site.boundary];
+  for (const b of scenario.buildings) allPts.push(...b.footprint);
+  for (const s of scenario.surfaces ?? []) allPts.push(...s.polygon);
+  const ext = polygonBounds(allPts);
+
+  push(0, 'SECTION');
+  push(2, 'HEADER');
+  push(9, '$ACADVER');
+  push(1, 'AC1015');
+  push(9, '$HANDSEED');
+  push(5, 'FFFFF');
+  push(9, '$INSUNITS');
+  push(70, 6);
+  push(9, '$MEASUREMENT');
+  push(70, 1);
+  push(9, '$EXTMIN');
+  push(10, fmtNum(ext.minX));
+  push(20, fmtNum(-ext.maxZ));
+  push(30, '0.0000');
+  push(9, '$EXTMAX');
+  push(10, fmtNum(ext.maxX));
+  push(20, fmtNum(-ext.minZ));
+  push(30, '0.0000');
+  push(0, 'ENDSEC');
+
+  push(0, 'SECTION');
+  push(2, 'TABLES');
+
+  push(0, 'TABLE');
+  push(2, 'LTYPE');
+  push(5, nextHandle());
+  push(100, 'AcDbSymbolTable');
+  push(70, 2);
+  push(0, 'LTYPE');
+  push(5, nextHandle());
+  push(100, 'AcDbSymbolTableRecord');
+  push(100, 'AcDbLinetypeTableRecord');
+  push(2, 'CONTINUOUS');
+  push(70, 0);
+  push(3, 'Solid line');
+  push(72, 65);
+  push(73, 0);
+  push(40, 0.0);
+  push(0, 'LTYPE');
+  push(5, nextHandle());
+  push(100, 'AcDbSymbolTableRecord');
+  push(100, 'AcDbLinetypeTableRecord');
+  push(2, 'DASHED');
+  push(70, 0);
+  push(3, 'Dashed __ __ __');
+  push(72, 65);
+  push(73, 2);
+  push(40, 3.0);
+  push(49, 2.0);
+  push(74, 0);
+  push(49, -1.0);
+  push(74, 0);
+  push(0, 'ENDTAB');
+
+  push(0, 'TABLE');
+  push(2, 'LAYER');
+  push(5, nextHandle());
+  push(100, 'AcDbSymbolTable');
+  push(70, ARCH_2D_LAYERS.length);
+  for (const layer of ARCH_2D_LAYERS) {
+    push(0, 'LAYER');
+    push(5, nextHandle());
+    push(100, 'AcDbSymbolTableRecord');
+    push(100, 'AcDbLayerTableRecord');
+    push(2, layer.name);
+    push(70, 0);
+    push(62, layer.color);
+    push(6, layer.lineType);
+  }
+  push(0, 'ENDTAB');
+
+  push(0, 'TABLE');
+  push(2, 'STYLE');
+  push(5, nextHandle());
+  push(100, 'AcDbSymbolTable');
+  push(70, 1);
+  push(0, 'STYLE');
+  push(5, nextHandle());
+  push(100, 'AcDbSymbolTableRecord');
+  push(100, 'AcDbTextStyleTableRecord');
+  push(2, 'STANDARD');
+  push(70, 0);
+  push(40, 0.0);
+  push(41, 1.0);
+  push(50, 0.0);
+  push(71, 0);
+  push(42, 2.0);
+  push(3, 'txt');
+  push(4, '');
+  push(0, 'ENDTAB');
+  push(0, 'ENDSEC');
+
+  push(0, 'SECTION');
+  push(2, 'ENTITIES');
+
+  const emitPoly2D = (layer: string, pts: Point2D[], closed = true) => {
+    if (pts.length < 3) return;
+    push(0, 'LWPOLYLINE');
+    push(5, nextHandle());
+    push(100, 'AcDbEntity');
+    push(8, layer);
+    push(100, 'AcDbPolyline');
+    push(90, pts.length);
+    push(70, closed ? 1 : 0);
+    for (const [x, z] of pts) {
+      push(10, fmtNum(x));
+      push(20, fmtNum(-z));
+    }
+  };
+
+  const emitText2D = (layer: string, x: number, z: number, height: number, text: string) => {
+    push(0, 'TEXT');
+    push(5, nextHandle());
+    push(100, 'AcDbEntity');
+    push(8, layer);
+    push(100, 'AcDbText');
+    push(10, fmtNum(x));
+    push(20, fmtNum(-z));
+    push(30, '0.0000');
+    push(40, fmtNum(height));
+    push(1, sanitizeDxfText(text));
+    push(7, 'STANDARD');
+    push(100, 'AcDbText');
+  };
+
+  // Site Boundary & Setback
+  emitPoly2D('A-SITE-BNDY', site.boundary, true);
+  if (scenario.requirements.setbackM > 0.1 && site.boundary.length >= 3) {
+    const sbPoly = insetPolygon(site.boundary, scenario.requirements.setbackM, site.center);
+    if (sbPoly.length >= 3) emitPoly2D('A-SITE-SETBACK', sbPoly, true);
+  }
+
+  // Surfaces (Parks, Roads, Parking + Stalls)
+  for (const s of scenario.surfaces ?? []) {
+    if (s.kind === 'road') emitPoly2D('A-ROAD', s.polygon, true);
+    else if (s.kind === 'park') emitPoly2D('A-LANDSCAPE', s.polygon, true);
+    else if (s.kind === 'parking') {
+      emitPoly2D('A-PARK-OUTLINE', s.polygon, true);
+      const layout = solveParkingLayout(s);
+      for (const stall of layout.stalls) {
+        emitPoly2D('A-PARK-BAY', stall, true);
+      }
+      for (const aisle of layout.aisles) {
+        emitPoly2D('A-ROAD', aisle, true);
+      }
+    }
+  }
+
+  // Buildings + Typological 2D Architectural Partitioning
+  for (const b of scenario.buildings) {
+    if (b.footprint.length < 3) continue;
+    emitPoly2D('A-BLDG-OUTLINE', b.footprint, true);
+    if (b.hole && b.hole.length >= 3) emitPoly2D('A-BLDG-VOID', b.hole, true);
+
+    const floorplan = solveBuildingFloorplan(b, scenario.unitMix);
+    for (const core of floorplan.cores) emitPoly2D('A-CORE', core, true);
+    for (const corr of floorplan.corridors) emitPoly2D('A-CORRIDOR', corr, true);
+    for (const bal of floorplan.balconies) emitPoly2D('A-BALCONY', bal, true);
+    for (const unit of floorplan.unitsPerFloor) {
+      emitPoly2D('A-UNIT', unit.polygon, true);
+      const [ux, uz] = polygonCentroid(unit.polygon);
+      emitText2D('A-ANNO-TEXT', ux - 1.5, uz, 0.9, `${unit.name} ${Math.round(unit.areaSqm)}m2`);
+    }
+
+    const [bx, bz] = polygonCentroid(b.footprint);
+    const bm = kpis.buildingMetrics.find((m) => m.id === b.id);
+    emitText2D(
+      'A-ANNO-TEXT',
+      bx - 6,
+      bz + 4,
+      1.6,
+      `${b.name} (${b.floors}F / ${Math.round(bm?.gfaSqm ?? 0)} m2)`
+    );
+  }
+
+  const sb = polygonBounds(site.boundary);
+  emitText2D(
+    'A-ANNO-TEXT',
+    sb.minX,
+    sb.maxZ + 6,
+    2.2,
+    `${site.name} - ${scenario.name} | 2D ARCHITECTURAL PLAN | GFA ${Math.round(kpis.totalGfaSqm)} m2 | FAR ${kpis.far.toFixed(2)}`
+  );
+
+  push(0, 'ENDSEC');
+  push(0, 'EOF');
+  return out.join('\n') + '\n';
+}
+
+/** Export detailed 2D Architectural Floorplan DXF (.dxf) with cores, units & parking bays */
+export function exportArchitectural2DPlanDXF(
+  site: SiteDefinition,
+  scenario: Scenario,
+  kpis: ScenarioKPIs
+): void {
+  const dxfText = buildArchitectural2DPlanDxfString(site, scenario, kpis);
+  const blob = new Blob([dxfText], { type: 'application/dxf;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${slug(site.name)}-${slug(scenario.name)}-2d-plan.dxf`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);

@@ -14,6 +14,7 @@ import { useStudioStore } from '../store/useStudioStore';
 import { computeScenarioKPIs } from '../engine/kpi';
 import { polygonBounds } from '../engine/geo';
 import { fmtArea, fmtLen } from './inspector/KpiMlpTab';
+import { Compare3DSplitView } from './Compare3DSplitView';
 import type { Scenario, SiteDefinition } from '../types/studio';
 
 const ScenarioMiniPlan: React.FC<{ site: SiteDefinition; scenario: Scenario }> = ({
@@ -95,7 +96,11 @@ export const CompareModal: React.FC = () => {
   const [minUnits, setMinUnits] = useState(0);
   const [onlyCompliant, setOnlyCompliant] = useState(false);
   const [onlyChecked, setOnlyChecked] = useState(false);
+  const [viewMode, setViewMode] = useState<'matrix' | 'split3d'>('matrix');
   const [referenceId, setReferenceId] = useState<string>(activeScenarioId);
+  const [rightCompareId, setRightCompareId] = useState<string>(
+    scenarios[1]?.id ?? activeScenarioId
+  );
   const [expandedScenarioIds, setExpandedScenarioIds] = useState<string[]>([]);
 
   const toggleExpandScenario = (id: string) =>
@@ -162,6 +167,24 @@ export const CompareModal: React.FC = () => {
             </div>
           </div>
           <div className="flex items-center gap-2">
+            <div className="flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs">
+              <button
+                onClick={() => setViewMode('matrix')}
+                className={`rounded-md px-2.5 py-1 font-semibold transition ${
+                  viewMode === 'matrix' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                Matrix &amp; Cards
+              </button>
+              <button
+                onClick={() => setViewMode('split3d')}
+                className={`rounded-md px-2.5 py-1 font-semibold transition ${
+                  viewMode === 'split3d' ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                Dual 3D Sync
+              </button>
+            </div>
             <button
               onClick={() => runEnvForAllScenarios()}
               className="flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 transition hover:bg-amber-100"
@@ -185,6 +208,18 @@ export const CompareModal: React.FC = () => {
           </div>
         </div>
 
+        {/* Comparison Body: Synchronized Dual 3D View OR Filter + Cards + Matrix */}
+        {viewMode === 'split3d' ? (
+          <Compare3DSplitView
+            site={site}
+            evaluated={evaluated}
+            leftId={referenceId}
+            rightId={rightCompareId}
+            onChangeLeft={setReferenceId}
+            onChangeRight={setRightCompareId}
+          />
+        ) : (
+        <>
         {/* Filter Bar */}
         <div className="flex flex-wrap items-center gap-5 border-b border-slate-200 bg-slate-50 px-5 py-2.5 text-xs">
           <div className="flex items-center gap-2">
@@ -453,6 +488,7 @@ export const CompareModal: React.FC = () => {
                   <th className="px-2 py-2.5">Cut / Fill</th>
                   <th className="px-2 py-2.5">Sun / VDF / VSC</th>
                   <th className="px-2 py-2.5">Wind FAR_θ</th>
+                  <th className="px-2 py-2.5">Carbon / PV</th>
                   <th className="px-2 py-2.5">Net Profit</th>
                   <th className="px-2 py-2.5">PoC %</th>
                   <th className="px-2 py-2.5">RLV</th>
@@ -586,6 +622,14 @@ export const CompareModal: React.FC = () => {
                             '—'
                           )}
                         </td>
+                        <td className="px-2 py-2 text-[10px]">
+                          <div className="font-semibold text-emerald-700">
+                            {kpis.carbon.embodiedIntensityKgPerSqm} kg/m²
+                          </div>
+                          <div className="text-[9.5px] text-slate-500">
+                            {kpis.carbon.annualPvMwh.toFixed(0)} MWh · {kpis.carbon.beamPlusGrade}
+                          </div>
+                        </td>
                         <td
                           className={`px-2 py-2 font-semibold ${
                             kpis.finance.netProfitM >= 0 ? 'text-emerald-700' : 'text-rose-600'
@@ -613,7 +657,7 @@ export const CompareModal: React.FC = () => {
                           <td className="px-2 py-1">{Math.round(bm.footprintSqm).toLocaleString()} m² fp</td>
                           <td className="px-2 py-1">{bm.totalHeightM.toFixed(1)} m</td>
                           <td className="px-2 py-1">{bm.unitCount} u</td>
-                          <td colSpan={6} className="px-2 py-1 text-slate-400">
+                          <td colSpan={7} className="px-2 py-1 text-slate-400">
                             Dom {Math.round(bm.domesticGfaSqm).toLocaleString()} m² · Non-Dom {Math.round(bm.nonDomesticGfaSqm).toLocaleString()} m²
                           </td>
                         </tr>
@@ -625,6 +669,8 @@ export const CompareModal: React.FC = () => {
             </table>
           </div>
         </div>
+        </>
+        )}
       </div>
     </div>
   );

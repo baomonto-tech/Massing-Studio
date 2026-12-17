@@ -503,7 +503,7 @@ export function exportToExcelXlsx(
 }
 
 /** Escape text for PDF literal strings `( ... )` using clean ASCII fallback for non-Latin1 characters. */
-function pdfTextSafe(raw: string): string {
+export function pdfTextSafe(raw: string): string {
   const ascii = raw
     .replace(/m²/g, 'm2')
     .replace(/m³/g, 'm3')
@@ -514,7 +514,7 @@ function pdfTextSafe(raw: string): string {
   return ascii.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
 }
 
-function decodeBase64Bytes(b64: string): Uint8Array {
+export function decodeBase64Bytes(b64: string): Uint8Array {
   if (typeof atob === 'function') {
     const bin = atob(b64);
     const out = new Uint8Array(bin.length);
@@ -538,7 +538,7 @@ function decodeBase64Bytes(b64: string): Uint8Array {
   return out;
 }
 
-function parseJpegDimensions(bytes: Uint8Array): { width: number; height: number } | null {
+export function parseJpegDimensions(bytes: Uint8Array): { width: number; height: number } | null {
   if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
   let i = 2;
   while (i + 9 < bytes.length) {
@@ -744,7 +744,7 @@ export function buildOnePagePdfBytes(
   return pdf;
 }
 
-async function convertDataUrlToJpeg(dataUrl?: string | null): Promise<string | undefined> {
+export async function convertDataUrlToJpeg(dataUrl?: string | null): Promise<string | undefined> {
   if (!dataUrl) return undefined;
   if (dataUrl.startsWith('data:image/jpeg;base64,')) return dataUrl;
   if (typeof document === 'undefined' || typeof Image === 'undefined') return undefined;

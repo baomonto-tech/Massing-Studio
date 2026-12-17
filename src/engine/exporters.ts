@@ -25,7 +25,18 @@ import {
 } from './geo';
 import { computeBuildingTotalHeight, computeEffectiveFloors } from './kpi';
 import { solveBuildingFloorplan } from './floorplanSolver';
-export { buildDxfString, exportToDXF } from './dxf';
+export {
+  buildArchitectural2DPlanDxfString,
+  buildDxfString,
+  exportArchitectural2DPlanDXF,
+  exportToDXF,
+} from './dxf';
+export {
+  buildA3CompetitionBoardPdfBytes,
+  buildCompetitionPptxBytes,
+  exportA3CompetitionBoardPdf,
+  exportCompetitionPptx,
+} from './pptxExport';
 export {
   buildExcelWorkbookBytes,
   buildOnePagePdfBytes,
