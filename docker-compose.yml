@@ -1,0 +1,14 @@
+services:
+  massing-studio:
+    build: .
+    container_name: massing-studio
+    ports:
+      - "4173:4173"
+    volumes:
+      - ./server/data:/app/server/data
+    environment:
+      - PORT=4173
+      # Optional: keep AI / photoreal keys safely on the server
+      # - GEMINI_API_KEY=your-key-here
+      # - COMFYUI_URL=http://host.docker.internal:7860/sdapi/v1/img2img
+    restart: unless-stopped
