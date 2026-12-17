@@ -1115,6 +1115,11 @@ export const Viewport3D: React.FC = () => {
     const vscScores = activeScenario.daylight?.buildingVscScores ?? {};
     const windData = activeScenario.wind;
     const activeClips = sectionCut.enabled ? [sectionPlaneRef.current] : [];
+    const piercedBuildingIds =
+      layers.viewCorridors3d && (activeScenario.viewCorridors?.length ?? 0) > 0
+        ? evaluateViewCorridors(activeScenario.buildings, activeScenario.viewCorridors ?? [])
+            .allPiercedBuildingIds
+        : new Set<string>();
 
     // Precompute local pedestrian wind velocity ratio near each building for 'wind' color mode
     const windScoreByBuilding: Record<string, number> = {};
@@ -1144,6 +1149,7 @@ export const Viewport3D: React.FC = () => {
       const ownHeight = computeBuildingOwnHeight(b);
       const totalHeight = computeBuildingTotalHeight(b);
       const exceedsHeight = totalHeight > maxH + 0.1;
+      const piercesCorridor = piercedBuildingIds.has(b.id);
       const encroachesSetback =
         setbackM > 0.1 &&
         buildablePoly.length >= 3 &&
@@ -1309,7 +1315,11 @@ export const Viewport3D: React.FC = () => {
 
         // Crisp architectural floor slab line
         if (layers.floorLines) {
-          const edgeColor = isSelected ? 0x047857 : exceedsHeight ? 0xdc2626 : 0x64748b;
+          const edgeColor = isSelected
+            ? 0x047857
+            : exceedsHeight || piercesCorridor
+              ? 0xdc2626
+              : 0x64748b;
           const edges = new THREE.LineSegments(
             new THREE.EdgesGeometry(geom, 30),
             new THREE.LineBasicMaterial({
@@ -1409,9 +1419,14 @@ export const Viewport3D: React.FC = () => {
         );
       }
 
-      // Max-height warning halo if exceeding limit
+      // Max-height or view-corridor piercing warning halo
       if (exceedsHeight) {
         wrapper.add(createPolygonOutline(b.footprint, maxH, 0xef4444, true, activeClips));
+      }
+      if (piercesCorridor) {
+        wrapper.add(
+          createPolygonOutline(b.footprint, b.baseElevation + ownHeight + 0.35, 0xe11d48, true, activeClips)
+        );
       }
 
       // Setback encroachment red base outline
@@ -1560,6 +1575,8 @@ export const Viewport3D: React.FC = () => {
     layers.floorLines,
     layers.circulationCores,
     layers.floorplanUnits,
+    layers.viewCorridors3d,
+    activeScenario.viewCorridors,
     sectionCut.enabled,
     phaseDisplayMode,
     showProceduralFacade,

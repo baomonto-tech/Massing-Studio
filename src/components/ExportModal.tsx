@@ -40,6 +40,7 @@ export const ExportModal: React.FC = () => {
   const lastRenderDataUrl = useStudioStore((s) => s.lastRenderDataUrl);
 
   const setActiveModal = useStudioStore((s) => s.setActiveModal);
+  const setLastRenderDataUrl = useStudioStore((s) => s.setLastRenderDataUrl);
   const triggerCamera = useStudioStore((s) => s.triggerCamera);
   const triggerRenderPack = useStudioStore((s) => s.triggerRenderPack);
   const triggerTurntableRecord = useStudioStore((s) => s.triggerTurntableRecord);
@@ -74,6 +75,23 @@ export const ExportModal: React.FC = () => {
   );
 
   if (activeModal !== 'export') return null;
+
+  const getSnapshotForExport = (): string | null => {
+    if (lastRenderDataUrl) return lastRenderDataUrl;
+    try {
+      const canvas = document.querySelector('main canvas') as HTMLCanvasElement | null;
+      if (canvas) {
+        const url = canvas.toDataURL('image/png');
+        if (url && url.length > 64) {
+          setLastRenderDataUrl(url);
+          return url;
+        }
+      }
+    } catch {
+      // ignore headless/tainted canvas
+    }
+    return null;
+  };
 
   const run = async (id: string, label: string, fn: () => void | Promise<void>) => {
     setBusyId(id);
@@ -212,7 +230,7 @@ export const ExportModal: React.FC = () => {
                 busy={busyId === 'pptx'}
                 onClick={() =>
                   run('pptx', 'Competition Deck .pptx', () =>
-                    exportCompetitionPptx(site, scenarios, activeScenarioId, lastRenderDataUrl)
+                    exportCompetitionPptx(site, scenarios, activeScenarioId, getSnapshotForExport())
                   )
                 }
               />
@@ -224,7 +242,7 @@ export const ExportModal: React.FC = () => {
                 busy={busyId === 'a3pdf'}
                 onClick={() =>
                   run('a3pdf', 'A3 Competition Board .pdf', () =>
-                    exportA3CompetitionBoardPdf(site, scenario, kpis, lastRenderDataUrl)
+                    exportA3CompetitionBoardPdf(site, scenario, kpis, getSnapshotForExport())
                   )
                 }
               />
@@ -244,7 +262,7 @@ export const ExportModal: React.FC = () => {
                 busy={busyId === 'pdf'}
                 onClick={() =>
                   run('pdf', 'Executive 1-Page .pdf', () =>
-                    exportOnePagePdfReport(site, scenario, kpis, lastRenderDataUrl)
+                    exportOnePagePdfReport(site, scenario, kpis, getSnapshotForExport())
                   )
                 }
               />
@@ -256,7 +274,7 @@ export const ExportModal: React.FC = () => {
                 busy={busyId === 'rep'}
                 onClick={() =>
                   run('rep', 'MLP Feasibility Dossier', () =>
-                    exportFeasibilityReport(site, scenario, kpis, lastRenderDataUrl)
+                    exportFeasibilityReport(site, scenario, kpis, getSnapshotForExport())
                   )
                 }
               />

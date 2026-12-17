@@ -421,12 +421,12 @@ export async function exportToGLB(
   }
 }
 
-/** 3. Export Rhino OpenNURBS (.3dm) via rhino3dm WASM */
-export async function exportToRhino3DM(
+/** Pure builder for Rhino OpenNURBS (.3dm) binary archive via rhino3dm WASM */
+export async function buildRhino3dmBytes(
   site: SiteDefinition,
   scenario: Scenario,
   includeContext = true
-): Promise<void> {
+): Promise<Uint8Array> {
   const rhinoModule = await import('rhino3dm');
   const initRhino = rhinoModule.default;
   const rhino = await initRhino();
@@ -540,15 +540,24 @@ export async function exportToRhino3DM(
       }
     });
 
-    const bytes = doc.toByteArray();
-    triggerDownload(
-      new Blob([bytes.slice().buffer], { type: 'application/octet-stream' }),
-      `${slug(site.name)}-${slug(scenario.name)}.3dm`
-    );
+    return doc.toByteArray();
   } finally {
     disposeThreeGroup(group);
     (doc as unknown as { delete?: () => void }).delete?.();
   }
+}
+
+/** 3. Export Rhino OpenNURBS (.3dm) via rhino3dm WASM */
+export async function exportToRhino3DM(
+  site: SiteDefinition,
+  scenario: Scenario,
+  includeContext = true
+): Promise<void> {
+  const bytes = await buildRhino3dmBytes(site, scenario, includeContext);
+  triggerDownload(
+    new Blob([bytes.slice().buffer], { type: 'application/octet-stream' }),
+    `${slug(site.name)}-${slug(scenario.name)}.3dm`
+  );
 }
 
 /**

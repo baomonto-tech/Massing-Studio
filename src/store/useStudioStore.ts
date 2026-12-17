@@ -1416,9 +1416,15 @@ export const useStudioStore = create<StudioState>((set, get) => {
         name: lot.lotNumber,
         boundary: lot.polygon,
       };
-      persistState(updatedSite, st.scenarios, st.activeScenarioId);
+      const savedProjects = persistState(
+        updatedSite,
+        st.scenarios,
+        st.activeScenarioId,
+        st.projectId
+      );
       set({
         site: updatedSite,
+        savedProjects,
         terrainGrid: buildProceduralTerrainGrid(updatedSite),
       });
       st.triggerCamera('fit');
@@ -1751,8 +1757,13 @@ export const useStudioStore = create<StudioState>((set, get) => {
         ...st.site,
         contextBuildings: [...st.site.contextBuildings, cb],
       };
-      persistState(updatedSite, st.scenarios, st.activeScenarioId);
-      set({ site: updatedSite, toolMode: 'select' });
+      const savedProjects = persistState(
+        updatedSite,
+        st.scenarios,
+        st.activeScenarioId,
+        st.projectId
+      );
+      set({ site: updatedSite, savedProjects, toolMode: 'select' });
       st.showToast(`Added context building (${cb.height.toFixed(1)}m)`);
     },
 
@@ -1764,8 +1775,13 @@ export const useStudioStore = create<StudioState>((set, get) => {
           b.id === id ? { ...b, ...patch } : b
         ),
       };
-      persistState(updatedSite, st.scenarios, st.activeScenarioId);
-      set({ site: updatedSite });
+      const savedProjects = persistState(
+        updatedSite,
+        st.scenarios,
+        st.activeScenarioId,
+        st.projectId
+      );
+      set({ site: updatedSite, savedProjects });
     },
 
     deleteContextBuilding: (id) => {
@@ -1774,8 +1790,13 @@ export const useStudioStore = create<StudioState>((set, get) => {
         ...st.site,
         contextBuildings: st.site.contextBuildings.filter((b) => b.id !== id),
       };
-      persistState(updatedSite, st.scenarios, st.activeScenarioId);
-      set({ site: updatedSite });
+      const savedProjects = persistState(
+        updatedSite,
+        st.scenarios,
+        st.activeScenarioId,
+        st.projectId
+      );
+      set({ site: updatedSite, savedProjects });
     },
 
     addReferenceOverlay: (overlay) => {
@@ -1851,9 +1872,10 @@ export const useStudioStore = create<StudioState>((set, get) => {
             }
           : s
       );
-      persistState(st.site, scenarios, st.activeScenarioId);
+      const savedProjects = persistState(st.site, scenarios, st.activeScenarioId, st.projectId);
       set({
         scenarios,
+        savedProjects,
         activeScenarioId: entry.scenarioId,
         undoStack: st.undoStack.slice(0, -1),
         redoStack: [...st.redoStack, redoSnap],
@@ -1886,9 +1908,10 @@ export const useStudioStore = create<StudioState>((set, get) => {
             }
           : s
       );
-      persistState(st.site, scenarios, st.activeScenarioId);
+      const savedProjects = persistState(st.site, scenarios, st.activeScenarioId, st.projectId);
       set({
         scenarios,
+        savedProjects,
         activeScenarioId: entry.scenarioId,
         redoStack: st.redoStack.slice(0, -1),
         undoStack: [...st.undoStack, undoSnap],
@@ -1898,9 +1921,10 @@ export const useStudioStore = create<StudioState>((set, get) => {
     setActiveScenario: (activeScenarioId) => {
       const st = get();
       const scen = st.scenarios.find((s) => s.id === activeScenarioId);
-      persistState(st.site, st.scenarios, activeScenarioId);
+      const savedProjects = persistState(st.site, st.scenarios, activeScenarioId, st.projectId);
       set({
         activeScenarioId,
+        savedProjects,
         selectedBuildingId: scen?.buildings[0]?.id ?? null,
       });
     },
@@ -1924,9 +1948,10 @@ export const useStudioStore = create<StudioState>((set, get) => {
         financialAssumptions: { ...curr.financialAssumptions },
       };
       const scenarios = [...st.scenarios, newScen];
-      persistState(st.site, scenarios, newScen.id);
+      const savedProjects = persistState(st.site, scenarios, newScen.id, st.projectId);
       set({
         scenarios,
+        savedProjects,
         activeScenarioId: newScen.id,
         selectedBuildingId: newScen.buildings[0]?.id ?? null,
         selectedObjectRef: newScen.buildings[0]
@@ -1950,9 +1975,10 @@ export const useStudioStore = create<StudioState>((set, get) => {
         promptUsed,
       };
       const scenarios = [...st.scenarios, newScen];
-      persistState(st.site, scenarios, newScen.id);
+      const savedProjects = persistState(st.site, scenarios, newScen.id, st.projectId);
       set({
         scenarios,
+        savedProjects,
         activeScenarioId: newScen.id,
         selectedBuildingId: newScen.buildings[0]?.id ?? null,
       });
@@ -1964,8 +1990,8 @@ export const useStudioStore = create<StudioState>((set, get) => {
       if (!trimmed) return;
       set((st) => {
         const scenarios = st.scenarios.map((s) => (s.id === id ? { ...s, name: trimmed } : s));
-        persistState(st.site, scenarios, st.activeScenarioId);
-        return { scenarios };
+        const savedProjects = persistState(st.site, scenarios, st.activeScenarioId, st.projectId);
+        return { scenarios, savedProjects };
       });
     },
 
@@ -1975,9 +2001,10 @@ export const useStudioStore = create<StudioState>((set, get) => {
       const scenarios = st.scenarios.filter((s) => s.id !== id);
       const activeScenarioId =
         st.activeScenarioId === id ? scenarios[0].id : st.activeScenarioId;
-      persistState(st.site, scenarios, activeScenarioId);
+      const savedProjects = persistState(st.site, scenarios, activeScenarioId, st.projectId);
       set({
         scenarios,
+        savedProjects,
         activeScenarioId,
         compareScenarioIds: st.compareScenarioIds.filter((cid) => cid !== id),
       });
@@ -2010,8 +2037,8 @@ export const useStudioStore = create<StudioState>((set, get) => {
         if (key === 'units') return kb.totalUnits - ka.totalUnits;
         return kb.circulationCores - ka.circulationCores;
       });
-      persistState(st.site, sorted, st.activeScenarioId);
-      set({ scenarios: sorted });
+      const savedProjects = persistState(st.site, sorted, st.activeScenarioId, st.projectId);
+      set({ scenarios: sorted, savedProjects });
     },
 
     toggleCompareScenario: (id) =>
@@ -2096,8 +2123,8 @@ export const useStudioStore = create<StudioState>((set, get) => {
         daylight: computeSunHoursAnalysis(st.site, sc.buildings, st.sun.month, st.sun.day),
         wind: computeWindAnalysis(st.site, sc.buildings, dir, label),
       }));
-      persistState(st.site, scenarios, st.activeScenarioId);
-      set({ scenarios });
+      const savedProjects = persistState(st.site, scenarios, st.activeScenarioId, st.projectId);
+      set({ scenarios, savedProjects });
       st.showToast(`Computed Daylight (SVF/VDF) & AVA Wind for all ${scenarios.length} scenarios`);
     },
 
@@ -2174,8 +2201,11 @@ export const useStudioStore = create<StudioState>((set, get) => {
         },
       ];
 
-      persistState(site, scenarios, scenarios[0].id);
+      const nextProjectId = `proj-${site.id}`;
+      const savedProjects = persistState(site, scenarios, scenarios[0].id, nextProjectId);
       set({
+        projectId: nextProjectId,
+        savedProjects,
         site,
         scenarios,
         activeScenarioId: scenarios[0].id,
@@ -2197,8 +2227,13 @@ export const useStudioStore = create<StudioState>((set, get) => {
       if (boundary.length < 3) return;
       const st = get();
       const updatedSite: SiteDefinition = { ...st.site, boundary };
-      persistState(updatedSite, st.scenarios, st.activeScenarioId);
-      set({ site: updatedSite, activeModal: null });
+      const savedProjects = persistState(
+        updatedSite,
+        st.scenarios,
+        st.activeScenarioId,
+        st.projectId
+      );
+      set({ site: updatedSite, savedProjects, activeModal: null });
       get().triggerCamera('fit');
       get().showToast('Updated site parcel boundary (existing scenarios preserved)');
     },
@@ -2214,8 +2249,13 @@ export const useStudioStore = create<StudioState>((set, get) => {
         environmentalZones: res.environmentalZones,
         contextSource: res.source,
       };
-      persistState(updatedSite, st.scenarios, st.activeScenarioId);
-      set({ site: updatedSite, isFetchingContext: false });
+      const savedProjects = persistState(
+        updatedSite,
+        st.scenarios,
+        st.activeScenarioId,
+        st.projectId
+      );
+      set({ site: updatedSite, savedProjects, isFetchingContext: false });
       get().showToast(
         res.source === 'osm'
           ? `Loaded ${res.buildings.length} live 3D buildings from OpenStreetMap`
@@ -2230,7 +2270,16 @@ export const useStudioStore = create<StudioState>((set, get) => {
         // ignore
       }
       const fresh = buildFreshInitialData();
+      const nextProjectId = `proj-${fresh.site.id}`;
+      const savedProjects = persistState(
+        fresh.site,
+        fresh.scenarios,
+        fresh.activeScenarioId,
+        nextProjectId
+      );
       set({
+        projectId: nextProjectId,
+        savedProjects,
         site: fresh.site,
         scenarios: fresh.scenarios,
         activeScenarioId: fresh.activeScenarioId,
@@ -2259,8 +2308,16 @@ export const useStudioStore = create<StudioState>((set, get) => {
       const hydratedScens = scenarios.map((sc) =>
         hydrateScenario(sc, SITE_PRESETS[0].defaultRequirements)
       );
-      persistState(hydratedSite, hydratedScens, hydratedScens[0].id);
+      const nextProjectId = `proj-imp-${Date.now().toString(36)}`;
+      const savedProjects = persistState(
+        hydratedSite,
+        hydratedScens,
+        hydratedScens[0].id,
+        nextProjectId
+      );
       set({
+        projectId: nextProjectId,
+        savedProjects,
         site: hydratedSite,
         scenarios: hydratedScens,
         activeScenarioId: hydratedScens[0].id,

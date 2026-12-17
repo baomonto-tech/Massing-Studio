@@ -296,6 +296,12 @@ export function buildExcelWorkbookBytes(
     ['Parking', 'Elevated Courtyard Parking Bays', kpis.parkingByType.elevatedCourtyard, 'bays'],
     ['Cut & Fill', 'Earthwork Cut Volume', cutFill.cutBcm, 'BCM'],
     ['Cut & Fill', 'Earthwork Fill Volume', cutFill.fillCcm, 'CCM'],
+    ['Sustainability', 'Structural System', kpis.carbon.structuralSystem, 'CIC Carbon Benchmark'],
+    ['Sustainability', 'BEAM Plus Carbon Grade', kpis.carbon.beamPlusGrade, `-${kpis.carbon.baselineReductionPct}% vs RC`],
+    ['Sustainability', 'Upfront Embodied Carbon', kpis.carbon.embodiedCarbonTco2e, 'tCO2e'],
+    ['Sustainability', 'Embodied Carbon Intensity', kpis.carbon.embodiedIntensityKgPerSqm, 'kgCO2e/m² GFA'],
+    ['Sustainability', 'Rooftop Solar PV Capacity', kpis.carbon.pvCapacityKwp, 'kWp'],
+    ['Sustainability', 'Annual Solar PV Generation', kpis.carbon.annualPvMwh, `MWh/yr (${kpis.carbon.pvOperationalOffsetPct}% offset)`],
     ['Compliance', 'Statutory Compliance Score', kpis.compliance.score, '/ 100'],
   ];
 

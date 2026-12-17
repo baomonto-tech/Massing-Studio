@@ -141,7 +141,14 @@ export const CompareModal: React.FC = () => {
 
   const maxGfa = Math.max(1, ...evaluated.map((e) => e.kpis.totalGfaSqm));
   const maxUnits = Math.max(1, ...evaluated.map((e) => e.kpis.totalUnits));
-  const refEntry = evaluated.find((e) => e.scenario.id === referenceId) ?? evaluated[0];
+  const effectiveRefId = evaluated.some((e) => e.scenario.id === referenceId)
+    ? referenceId
+    : activeScenarioId;
+  const effectiveRightId =
+    evaluated.some((e) => e.scenario.id === rightCompareId && e.scenario.id !== effectiveRefId)
+      ? rightCompareId
+      : (evaluated.find((e) => e.scenario.id !== effectiveRefId)?.scenario.id ?? effectiveRefId);
+  const refEntry = evaluated.find((e) => e.scenario.id === effectiveRefId) ?? evaluated[0];
   const fmtSigned = (delta: number, suffix = '', decimals = 0) => {
     if (Math.abs(delta) < (decimals > 0 ? 0.05 : 1)) return null;
     const sign = delta > 0 ? '+' : '';
@@ -213,8 +220,8 @@ export const CompareModal: React.FC = () => {
           <Compare3DSplitView
             site={site}
             evaluated={evaluated}
-            leftId={referenceId}
-            rightId={rightCompareId}
+            leftId={effectiveRefId}
+            rightId={effectiveRightId}
             onChangeLeft={setReferenceId}
             onChangeRight={setRightCompareId}
           />

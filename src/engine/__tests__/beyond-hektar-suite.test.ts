@@ -9,10 +9,10 @@ import {
 } from '../briefSync';
 import { computeCarbonAndSolarSummary, evaluateViewCorridors } from '../carbon';
 import { buildArchitectural2DPlanDxfString } from '../dxf';
-import { buildIFC4String, buildOBJString } from '../exporters';
+import { buildIFC4String, buildOBJString, buildRhino3dmBytes } from '../exporters';
 import { makeRectPolygon } from '../geo';
 import { computeScenarioKPIs } from '../kpi';
-import { parseIfcToMassing, parseObjToMassing } from '../modelImporter';
+import { parseIfcToMassing, parseObjToMassing, parseRhino3dmToMassing } from '../modelImporter';
 import { buildA3CompetitionBoardPdfBytes, buildCompetitionPptxBytes } from '../pptxExport';
 import {
   buildSiteFromPreset,
@@ -20,7 +20,7 @@ import {
   DEFAULT_UNIT_MIX,
   SITE_PRESETS,
 } from '../presets';
-import { buildZipArchiveBytes, readZipEntries } from '../xlsxExport';
+import { buildExcelWorkbookBytes, buildZipArchiveBytes, readZipEntries } from '../xlsxExport';
 
 function makeKaiTakScenarioFixture() {
   const preset = SITE_PRESETS[0];
@@ -219,5 +219,59 @@ f 5 6 7 8
     expect(dxf).toContain('A-UNIT');
     expect(dxf).toContain('A-PARK-BAY');
     expect(dxf).toContain('LWPOLYLINE');
+  });
+
+  it('Track 1 + 3 + 5 Hardening: Rhino .3dm WASM round-trip (Mesh + Extrusion), embedded PNG .pptx & Carbon .xlsx rows', async () => {
+    const { site, scenario, kpis } = makeKaiTakScenarioFixture();
+
+    // 1. Rhino .3dm WASM round-trip (exported meshes with UserStrings)
+    const threeDmBytes = await buildRhino3dmBytes(site, scenario, false);
+    expect(threeDmBytes.byteLength).toBeGreaterThan(2000);
+    const parsed3dm = await parseRhino3dmToMassing(threeDmBytes, { targetCenter: [0, 0] });
+    expect(parsed3dm.buildings.length).toBeGreaterThanOrEqual(3);
+    const importedT1 = parsed3dm.buildings.find((b) => b.name.includes('Tower 1'));
+    expect(importedT1).toBeDefined();
+    expect(importedT1!.floors).toBeGreaterThanOrEqual(15);
+
+    // 2. Native Rhino Extrusion (.toBrep -> vertices().get(i).location) without embind BindingError
+    const rhinoModule = await import('rhino3dm');
+    const rhino = await rhinoModule.default();
+    const doc = new rhino.File3dm();
+    const curve = new rhino.PolylineCurve([
+      [0, 0, 0],
+      [20, 0, 0],
+      [20, 15, 0],
+      [0, 15, 0],
+      [0, 0, 0],
+    ]);
+    const ext = rhino.Extrusion.create(curve, 18, true);
+    const attrs = new rhino.ObjectAttributes();
+    attrs.name = 'Native_Rhino_Extrusion';
+    doc.objects().addExtrusion(ext, attrs);
+    const nativeBytes = doc.toByteArray();
+    (doc as unknown as { delete?: () => void }).delete?.();
+
+    const parsedExt = await parseRhino3dmToMassing(nativeBytes);
+    expect(parsedExt.buildings).toHaveLength(1);
+    expect(parsedExt.buildings[0].name).toBe('Native Rhino Extrusion');
+    expect(parsedExt.buildings[0].floors).toBeGreaterThanOrEqual(5);
+
+    // 3. Embedded 1x1 PNG in PPTX deck writes media/image1.png and valid <p:pic> + <p:txStyles>
+    const tinyPngDataUrl =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const pptxWithImg = buildCompetitionPptxBytes(site, [scenario], scenario.id, tinyPngDataUrl);
+    const pptxEntries = await readZipEntries(pptxWithImg);
+    expect(pptxEntries.has('ppt/media/image1.png')).toBe(true);
+    const slide1 = new TextDecoder().decode(pptxEntries.get('ppt/slides/slide1.xml')!);
+    expect(slide1).toContain('<p:pic>');
+    const masterXml = new TextDecoder().decode(pptxEntries.get('ppt/slideMasters/slideMaster1.xml')!);
+    expect(masterXml).toContain('<p:txStyles>');
+
+    // 4. Excel .xlsx workbook includes Sustainability / BEAM Plus Carbon & Solar PV rows
+    const xlsxBytes = buildExcelWorkbookBytes(site, scenario, kpis);
+    const xlsxEntries = await readZipEntries(xlsxBytes);
+    const sheet1 = new TextDecoder().decode(xlsxEntries.get('xl/worksheets/sheet1.xml')!);
+    expect(sheet1).toContain('BEAM Plus Carbon Grade');
+    expect(sheet1).toContain('Annual Solar PV Generation');
   });
 });

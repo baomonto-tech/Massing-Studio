@@ -692,35 +692,80 @@ export async function parseRhino3dmToMassing(
       }
 
       const ptsYUp: Array<[number, number, number]> = [];
-      const anyGeom = geom as unknown as {
-        vertices?: () => { count: number; get: (idx: number) => [number, number, number] | { x: number; y: number; z: number } };
-        getBoundingBox?: () => { min: [number, number, number]; max: [number, number, number] };
-      };
-
-      const vList = typeof anyGeom.vertices === 'function' ? anyGeom.vertices() : null;
-      if (vList && vList.count > 0) {
-        for (let vi = 0; vi < vList.count; vi++) {
-          const vp = vList.get(vi);
-          const rx = Array.isArray(vp) ? vp[0] : vp.x;
-          const ry = Array.isArray(vp) ? vp[1] : vp.y;
-          const rz = Array.isArray(vp) ? vp[2] : vp.z;
+      const pushVertex = (vp: unknown) => {
+        let rx = NaN;
+        let ry = NaN;
+        let rz = NaN;
+        if (Array.isArray(vp) && vp.length >= 3) {
+          rx = Number(vp[0]);
+          ry = Number(vp[1]);
+          rz = Number(vp[2]);
+        } else if (vp && typeof vp === 'object') {
+          const objVp = vp as { location?: unknown; x?: number; y?: number; z?: number };
+          if (Array.isArray(objVp.location) && objVp.location.length >= 3) {
+            rx = Number(objVp.location[0]);
+            ry = Number(objVp.location[1]);
+            rz = Number(objVp.location[2]);
+          } else if (typeof objVp.x === 'number') {
+            rx = objVp.x;
+            ry = Number(objVp.y ?? 0);
+            rz = Number(objVp.z ?? 0);
+          }
+        }
+        if (Number.isFinite(rx) && Number.isFinite(ry) && Number.isFinite(rz)) {
           // Rhino Z-up (x, yNorth, zUp) -> Studio Y-up (x, zUp, -yNorth)
           ptsYUp.push([rx, rz, -ry]);
         }
-      } else if (typeof anyGeom.getBoundingBox === 'function') {
-        const bbox = anyGeom.getBoundingBox();
-        const [minX, minY, minZ] = bbox.min;
-        const [maxX, maxY, maxZ] = bbox.max;
-        ptsYUp.push(
-          [minX, minZ, -minY],
-          [maxX, minZ, -minY],
-          [maxX, minZ, -maxY],
-          [minX, minZ, -maxY],
-          [minX, maxZ, -minY],
-          [maxX, maxZ, -minY],
-          [maxX, maxZ, -maxY],
-          [minX, maxZ, -maxY]
-        );
+      };
+
+      const anyGeom = geom as unknown as {
+        vertices?: () => { count: number; get: (idx: number) => unknown };
+        toBrep?: (splitKinkyFaces: boolean) => {
+          vertices?: () => { count: number; get: (idx: number) => unknown };
+          delete?: () => void;
+        } | null;
+        getBoundingBox?: (accurate: boolean) => {
+          isValid?: boolean;
+          min: [number, number, number];
+          max: [number, number, number];
+        };
+      };
+
+      const directVerts = typeof anyGeom.vertices === 'function' ? anyGeom.vertices() : null;
+      if (directVerts && directVerts.count > 0) {
+        for (let vi = 0; vi < directVerts.count; vi++) {
+          pushVertex(directVerts.get(vi));
+        }
+      } else if (typeof anyGeom.toBrep === 'function') {
+        const tempBrep = anyGeom.toBrep(true);
+        try {
+          const bv = tempBrep && typeof tempBrep.vertices === 'function' ? tempBrep.vertices() : null;
+          if (bv && bv.count > 0) {
+            for (let vi = 0; vi < bv.count; vi++) {
+              pushVertex(bv.get(vi));
+            }
+          }
+        } finally {
+          tempBrep?.delete?.();
+        }
+      }
+
+      if (ptsYUp.length < 3 && typeof anyGeom.getBoundingBox === 'function') {
+        const bbox = anyGeom.getBoundingBox(true);
+        if (bbox && bbox.isValid !== false && Array.isArray(bbox.min) && Array.isArray(bbox.max)) {
+          const [minX, minY, minZ] = bbox.min;
+          const [maxX, maxY, maxZ] = bbox.max;
+          ptsYUp.push(
+            [minX, minZ, -minY],
+            [maxX, minZ, -minY],
+            [maxX, minZ, -maxY],
+            [minX, minZ, -maxY],
+            [minX, maxZ, -minY],
+            [maxX, maxZ, -minY],
+            [maxX, maxZ, -maxY],
+            [minX, maxZ, -maxY]
+          );
+        }
       }
 
       if (ptsYUp.length < 3) continue;
